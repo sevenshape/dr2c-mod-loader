@@ -100,7 +100,19 @@ jobs:
           name: ${{ needs.build.outputs.basename }}
           path: build
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: build/*.zip
-          generate_release_notes: true
+      # 首次发布时创建 Release 并生成说明；同一 tag 重新运行（例如移动 tag
+      # 修复产物）时只替换附件，不再改动说明。softprops/action-gh-release
+      # 在已有 Release 上会把新生成的说明追加到原说明后面，导致内容重复。
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG exists; replacing assets only."
+            gh release upload "$TAG" build/*.zip --clobber
+          else
+            gh release create "$TAG" build/*.zip \
+              --title "$TAG" --verify-tag --generate-notes
+          fi
