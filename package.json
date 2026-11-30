@@ -45,7 +45,6 @@
     "cross-var": "^1.1.0",
     "deno": "^2.8.3",
     "esbuild": "^0.28.2",
-    "frida-compile": "^16.4.2",
     "fs-extra": "^11.3.5"
   },
   "dependencies": {
