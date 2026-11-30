@@ -88,6 +88,51 @@ npm run pck                   # compile a standalone binary via Deno
 
 `*:package` variants of `dev` / `dev:android` run against the packaged build.
 
+### DeathForth 汉化构建
+
+| 命令 | 读取 | 写入 | 用途 |
+|---|---|---|---|
+| `npm run build:df` | 游戏目录 `deathforth/` | 仓库 `assets/dr2c/` | 生成插桩后的 `.df` 与翻译模板 |
+| `npm run build:df:copy` | 游戏目录 `deathforth/`、`gfx/` | 仓库 `assets/dr2c/` | 先复制完整原版文件，再执行 `build:df` |
+| `npm run build:df:update` | 仓库 `assets/` | 游戏目录 `assets/` | 执行 `build:df` 后部署到 Steam 游戏目录 |
+
+游戏目录指 Steam 默认库中的 `steamapps/common/DeathRoadToCanada`，由注册表中的 Steam
+安装路径推出；装在其他 Steam 库的游戏不会被找到，需用 `--source` 指定。
+
+**`build:df`**（`node utils/build-df.js`）
+
+- 扫描原版 `.df`，在可翻译文本处插入 `i18n.*` 词，保持可执行字符串、`$perk`/`$trait`
+  身份值不变。
+- 只写出实际被改动的 `.df`，路径为 `assets/dr2c/deathforth/...`；另写
+  `assets/dr2c/data.json`（提取结果与错误列表）和 `assets/dr2c/i18n/en.json`（翻译模板）。
+- 默认**不生成** `zh.json`。要复用已有中文翻译，需显式传参：
+
+  ```bash
+  npm run build:df -- --baseline-zh path/to/zh.json --lang assets/lang.json
+  ```
+
+  只有 id、源 token 及字符串/代码槽布局完全一致的条目才会复用，其余保留英文原文。
+- 其他参数：`--source <dir>` 指定原版 deathforth 目录，`--output <dir>` 指定输出目录
+  （默认 `assets/dr2c`），`--identity-lang <lang>` 指定身份值目标语言（默认 `zh`）。
+- 不清理输出目录：上次生成、这次已不需要的文件会保留。
+
+**`build:df:copy`**（`node utils/build-df.js --copy`）
+
+- 先把游戏的整个 `deathforth/` 和 `gfx/` 复制到 `assets/dr2c/`，再执行与 `build:df`
+  相同的生成步骤。
+- 结果是一份完整的资源目录：未改动的 `.df` 和全部贴图也在其中，可直接作为独立资源模组打包；
+  同时会把之前手改过的同名文件**覆盖回原版**。
+- 复制总是读游戏目录；`--source` 只影响生成步骤，不影响复制来源。
+- 首次准备资源模组、或游戏更新后需要整体同步时使用；日常只改插桩逻辑时用 `build:df`。
+
+**`build:df:update`**（`build:df` + `dev:fast:update:assets`）
+
+- 生成后把仓库的**整个** `assets/`（含 `dr2c/`、`lang.json`、字体图集）复制到
+  `<游戏目录>/assets/`。Windows 上加载器从该目录读取重定向资源，重启游戏即可测试。
+- 仅支持 Windows（通过 `reg query` 找 Steam）；只覆盖同名文件，不删除游戏目录中多余的旧文件。
+- 不会写入 `mods/` 下已安装的资源模组；若启用了 `resources-only` 模组，游戏读的是该模组的资源，
+  需要另行替换。
+
 ### Build an APK
 
 ```bash
