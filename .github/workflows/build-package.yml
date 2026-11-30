@@ -1,0 +1,79 @@
+name: Build package
+
+on:
+  push:
+    branches: [main]
+    # 与 `npm run tag:prod` 一致：只对正式版本号（如 0.0.3）发布 Release，
+    # `tag:dev` 产生的 0.0.3-dev.* 标签不触发。
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # --ignore-scripts 跳过 postinstall 的 pipx/frida-tools，以及 frida、
+      # deno、lzma-native 等原生包的下载；build:package 只用到纯 JS 的
+      # frida-compile 和 jszip。
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build package
+        run: npm run build:package
+
+      - name: Resolve package file
+        id: pkg
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          file="build/${name}-${version}.zip"
+          test -f "$file"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "basename=${name}-${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "${{ steps.pkg.outputs.version }}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${{ steps.pkg.outputs.version }}"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.basename }}
+          path: ${{ steps.pkg.outputs.file }}
+          if-no-files-found: error
+
+    outputs:
+      file: ${{ steps.pkg.outputs.file }}
+      basename: ${{ steps.pkg.outputs.basename }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.basename }}
+          path: build
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: build/*.zip
+          generate_release_notes: true
